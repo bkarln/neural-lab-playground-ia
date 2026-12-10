@@ -1,0 +1,1069 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="NEURAL LAB — Playground interativo de IA: digite uma pergunta e veja o pipeline RAG acontecer, da ingestão à geração, com rede neural 3D ao vivo." />
+<link rel="icon" href="data:," />
+<title>NEURAL LAB — Playground Interativo de IA</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet" />
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        ink: '#05070e',
+        panel: '#0a0e1a',
+        panel2: '#0d1222',
+        line: 'rgba(148,163,255,0.14)',
+        violet2: '#8b7cff',
+        cyan2: '#38e1ff',
+        mint: '#4ade9e',
+        amber2: '#ffb454',
+        rose2: '#ff6b9d',
+        muted: '#8b93b8'
+      },
+      fontFamily: {
+        sora: ['Sora', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+      }
+    }
+  }
+}
+</script>
+
+<style>
+  :root{ --violet:#8b7cff; --cyan:#38e1ff; }
+  *{ box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  html, body{ overflow-x:clip; max-width:100%; }
+  body{ background:#05070e; color:#e7eaf6; font-family:'Sora',system-ui,sans-serif; }
+  body{ padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)); }
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]),a.chip{ min-height:2.25rem; }
+  ::selection{ background:rgba(139,124,255,.4); }
+
+  .grid-bg{
+    background-image:
+      linear-gradient(rgba(120,130,255,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120,130,255,.05) 1px, transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 75%);
+    -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 75%);
+  }
+  .glass{ background:linear-gradient(160deg, rgba(255,255,255,.045), rgba(255,255,255,.015)); border:1px solid rgba(148,163,255,.14); backdrop-filter:blur(10px); }
+  .glass-strong{ background:linear-gradient(165deg, rgba(20,26,48,.92), rgba(9,12,24,.96)); border:1px solid rgba(148,163,255,.18); }
+  .grad-text{ background:linear-gradient(92deg,#c9c2ff 0%,#8b7cff 38%,#38e1ff 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .mono-tag{ font-family:'JetBrains Mono',monospace; font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; }
+
+  /* ---------- pipeline steps ---------- */
+  .step{ position:relative; transition:border-color .4s, background .4s, transform .4s; }
+  .step .dot{ transition:all .35s; }
+  .step.active{ border-color:rgba(139,124,255,.65); background:linear-gradient(160deg, rgba(139,124,255,.14), rgba(56,225,255,.05)); }
+  .step.active .dot{ background:var(--violet); box-shadow:0 0 0 5px rgba(139,124,255,.22), 0 0 22px rgba(139,124,255,.8); }
+  .step.done{ border-color:rgba(74,222,158,.4); }
+  .step.done .dot{ background:#4ade9e; box-shadow:0 0 12px rgba(74,222,158,.55); }
+  .step .bar{ transform-origin:left; transform:scaleX(0); }
+  .step.active .bar{ animation:fillbar 1s linear forwards; }
+  .step.done .bar{ transform:scaleX(1); background:#4ade9e; }
+  @keyframes fillbar{ to{ transform:scaleX(1);} }
+  .pulse-ring{ animation:pring 1.1s ease-out infinite; }
+  @keyframes pring{ 0%{ box-shadow:0 0 0 0 rgba(139,124,255,.45);} 100%{ box-shadow:0 0 0 14px rgba(139,124,255,0);} }
+
+  /* ---------- embedding bars ---------- */
+  .emb-bar{ flex:1 1 0%; border-radius:2px 2px 0 0; background:linear-gradient(180deg,#38e1ff,#8b7cff); min-height:3px; transition:height .5s cubic-bezier(.22,1,.36,1); align-self:flex-end; }
+
+  /* ---------- console ---------- */
+  .console-line{ opacity:0; transform:translateY(4px); animation:cline .3s ease forwards; }
+  @keyframes cline{ to{ opacity:1; transform:none; } }
+  .caret::after{ content:'▋'; margin-left:2px; color:#38e1ff; animation:blink 1s steps(1) infinite; }
+  @keyframes blink{ 50%{ opacity:0; } }
+
+  /* ---------- chunks ---------- */
+  .chunk-card{ animation:chunkin .5s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes chunkin{ from{ opacity:0; transform:translateY(14px) scale(.98);} to{ opacity:1; transform:none; } }
+  .score-fill{ transition:width 1s cubic-bezier(.22,1,.36,1); }
+
+  /* ---------- code ---------- */
+  .code-scroll{ overflow-x:auto; max-width:100%; -webkit-overflow-scrolling:touch; }
+  .code-scroll pre{ width:max-content; min-width:100%; }
+  .tok-k{ color:#c792ea; } .tok-s{ color:#9ece8a; } .tok-f{ color:#7cc7ff; } .tok-c{ color:#5b6486; font-style:italic; } .tok-n{ color:#ffb454; }
+  .tab-btn[aria-selected="true"]{ background:rgba(139,124,255,.16); color:#fff; border-color:rgba(139,124,255,.5); }
+
+  /* ---------- misc anims ---------- */
+  .marquee-track{ display:flex; gap:0; width:max-content; animation:marq 30s linear infinite; }
+  @keyframes marq{ to{ transform:translateX(-50%);} }
+  .float-slow{ animation:floaty 7s ease-in-out infinite; }
+  @keyframes floaty{ 0%,100%{ transform:translateY(0);} 50%{ transform:translateY(-10px);} }
+  .node-link{ stroke-dasharray:5 6; animation:dashmove 1.4s linear infinite; }
+  @keyframes dashmove{ to{ stroke-dashoffset:-22; } }
+  .arch-node{ transition:transform .3s, border-color .3s; }
+  .arch-node:hover{ transform:translateY(-3px); border-color:rgba(56,225,255,.5); }
+
+  .chip-btn{ transition:all .25s; }
+  .chip-btn:hover{ border-color:rgba(56,225,255,.6); color:#fff; transform:translateY(-1px); }
+  .run-btn{ transition:all .25s; }
+  .run-btn:not(:disabled):hover{ transform:translateY(-2px); box-shadow:0 12px 34px -8px rgba(139,124,255,.55); }
+  .run-btn:disabled{ opacity:.55; cursor:wait; }
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    html{ scroll-behavior:auto; }
+  }
+</style>
+</head>
+
+<body class="antialiased">
+
+<!-- ============ NAV ============ -->
+<header class="fixed top-0 inset-x-0 z-50 border-b border-line" style="background:rgba(5,7,14,.78); backdrop-filter:blur(14px);">
+  <nav class="max-w-7xl mx-auto px-5 lg:px-8 h-16 flex items-center justify-between" aria-label="Navegação principal">
+    <a href="#topo" class="flex items-center gap-3 min-h-[2.25rem]">
+      <span class="relative flex w-9 h-9 items-center justify-center rounded-lg" style="background:linear-gradient(135deg,#8b7cff,#38e1ff);">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="5" cy="12" r="2.4" fill="#05070e"/><circle cx="12" cy="5" r="2.4" fill="#05070e"/><circle cx="19" cy="12" r="2.4" fill="#05070e"/><circle cx="12" cy="19" r="2.4" fill="#05070e"/><path d="M7 10.5 10 6.8M14 6.8 17 10.5M17 13.5 14 17.2M10 17.2 7 13.5M7.4 12h9.2" stroke="#05070e" stroke-width="1.4"/></svg>
+      </span>
+      <span class="font-extrabold tracking-tight text-[15px]">NEURAL<span class="text-cyan2">LAB</span></span>
+      <span class="hidden md:inline mono-tag text-muted border border-line rounded-full px-2.5 py-1">RAG Playground</span>
+    </a>
+    <div class="hidden md:flex items-center gap-1 text-sm text-muted">
+      <a href="#playground" class="px-3.5 py-2 rounded-lg hover:text-white hover:bg-white/5 transition">Playground</a>
+      <a href="#rag" class="px-3.5 py-2 rounded-lg hover:text-white hover:bg-white/5 transition">Como funciona o RAG</a>
+      <a href="#arquitetura" class="px-3.5 py-2 rounded-lg hover:text-white hover:bg-white/5 transition">Arquitetura</a>
+      <a href="#codigo" class="px-3.5 py-2 rounded-lg hover:text-white hover:bg-white/5 transition">Código</a>
+    </div>
+    <a href="#playground" class="md:hidden text-sm font-semibold text-cyan2 px-3 py-2">Testar →</a>
+    <a href="#playground" class="hidden md:inline-flex items-center gap-2 text-sm font-semibold rounded-lg px-4 py-2 text-ink" style="background:linear-gradient(92deg,#8b7cff,#38e1ff);">Rodar uma pergunta</a>
+  </nav>
+</header>
+
+<main id="topo">
+
+<!-- ============ HERO ============ -->
+<section class="relative overflow-hidden pt-16" aria-label="Apresentação">
+  <div class="absolute inset-0 grid-bg" aria-hidden="true"></div>
+  <div class="absolute inset-0" aria-hidden="true" style="background:
+    radial-gradient(420px 420px at 22% 30%, rgba(139,124,255,.20), transparent 65%),
+    radial-gradient(520px 520px at 78% 22%, rgba(56,225,255,.13), transparent 65%),
+    radial-gradient(300px 300px at 58% 68%, rgba(74,222,158,.08), transparent 65%);"></div>
+  <canvas id="neural-canvas" class="absolute inset-0 w-full h-full" aria-hidden="true"></canvas>
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 70% 55% at 50% 38%, transparent 40%, #05070e 96%);" aria-hidden="true"></div>
+
+  <div class="relative max-w-7xl mx-auto px-5 lg:px-8 pt-16 pb-14 md:pt-24 md:pb-20 text-center">
+    <p class="mono-tag text-cyan2 mb-5 hero-in">Laboratório interativo · Retrieval-Augmented Generation</p>
+    <h1 class="hero-in font-extrabold leading-[0.98] tracking-tight text-[13.5vw] sm:text-6xl md:text-7xl lg:text-[86px]">
+      Pergunte. Veja a IA<br /><span class="grad-text">pensar, passo a passo.</span>
+    </h1>
+    <p class="hero-in max-w-2xl mx-auto mt-6 text-muted text-base md:text-lg leading-relaxed">
+      Este playground simula, etapa por etapa, um pipeline <strong class="text-white font-semibold">RAG</strong> de produção: sua pergunta vira vetor,
+      atravessa uma base vetorial no <strong class="text-white font-semibold">Qdrant</strong>, recupera contexto de documentos reais sobre o tema e só então a resposta é gerada.
+      Nada de caixa-preta — cada etapa acontece na sua frente.
+    </p>
+    <div class="hero-in flex flex-wrap justify-center gap-3 mt-9">
+      <a href="#playground" class="inline-flex items-center gap-2 rounded-xl px-6 py-3.5 font-semibold text-ink text-sm" style="background:linear-gradient(92deg,#8b7cff,#38e1ff);">
+        Abrir o playground
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <a href="#arquitetura" class="inline-flex items-center gap-2 rounded-xl px-6 py-3.5 font-semibold text-sm glass hover:border-cyan2/50 transition">Ver a arquitetura</a>
+    </div>
+
+    <dl class="hero-in grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mx-auto mt-14 text-left">
+      <div class="glass rounded-2xl px-4 py-4">
+        <dt class="mono-tag text-muted">Dimensões do vetor</dt>
+        <dd class="font-mono text-2xl font-bold mt-1.5">1.536</dd>
+      </div>
+      <div class="glass rounded-2xl px-4 py-4">
+        <dt class="mono-tag text-muted">Docs na base do lab</dt>
+        <dd class="font-mono text-2xl font-bold mt-1.5"><span data-count="8">0</span></dd>
+      </div>
+      <div class="glass rounded-2xl px-4 py-4">
+        <dt class="mono-tag text-muted">Etapas do pipeline</dt>
+        <dd class="font-mono text-2xl font-bold mt-1.5"><span data-count="5">0</span></dd>
+      </div>
+      <div class="glass rounded-2xl px-4 py-4">
+        <dt class="mono-tag text-muted">Top-k recuperado</dt>
+        <dd class="font-mono text-2xl font-bold mt-1.5">5 <span class="text-sm text-muted">chunks</span></dd>
+      </div>
+    </dl>
+  </div>
+
+  <!-- marquee -->
+  <div class="relative border-y border-line py-3" style="background:rgba(10,14,26,.6); overflow:hidden; max-width:100vw;" aria-hidden="true">
+    <div class="marquee-track font-mono text-[13px] text-muted">
+      <span class="flex gap-10 pr-10" id="marquee-a"></span>
+      <span class="flex gap-10 pr-10" id="marquee-b"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PLAYGROUND ============ -->
+<section id="playground" class="relative max-w-7xl mx-auto px-5 lg:px-8 pt-20 md:pt-28 pb-8 scroll-mt-20" aria-labelledby="playground-title">
+  <div class="flex flex-wrap items-end justify-between gap-4 mb-8 reveal">
+    <div>
+      <p class="mono-tag text-violet2 mb-3">01 · Playground</p>
+      <h2 id="playground-title" class="text-3xl md:text-5xl font-extrabold tracking-tight">O pipeline, <span class="grad-text">passo a passo</span></h2>
+    </div>
+    <p class="text-muted max-w-md text-sm leading-relaxed">Digite uma pergunta sobre IA, RAG ou engenharia de dados — ou toque em um exemplo. Simulação interativa no navegador, sobre uma base de conhecimento real: documentos técnicos sobre o próprio pipeline.</p>
+  </div>
+
+  <!-- input -->
+  <form id="ask-form" class="glass-strong rounded-3xl p-4 md:p-5 reveal">
+    <label for="question" class="mono-tag text-muted block mb-3">Sua pergunta para a base de conhecimento</label>
+    <div class="flex flex-col md:flex-row gap-3">
+      <div class="relative flex-1">
+        <svg class="absolute left-4 top-1/2 -translate-y-1/2 text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="question" type="text" autocomplete="off" maxlength="220"
+          class="w-full rounded-xl bg-black/40 border border-line pl-11 pr-4 py-3.5 text-[15px] placeholder:text-muted/70 focus:outline-none focus:border-violet2/70 focus:ring-2 focus:ring-violet2/25 transition"
+          placeholder="Ex.: como o Qdrant encontra os chunks mais parecidos com a minha pergunta?" />
+      </div>
+      <button id="run-btn" type="submit" class="run-btn inline-flex items-center justify-center gap-2 rounded-xl px-7 py-3.5 font-bold text-ink text-sm shrink-0" style="background:linear-gradient(92deg,#8b7cff,#38e1ff);">
+        <svg id="run-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5Z" fill="currentColor"/></svg>
+        <span id="run-label">Executar pipeline</span>
+      </button>
+    </div>
+    <div class="flex flex-wrap gap-2 mt-4" role="group" aria-label="Perguntas de exemplo">
+      <button type="button" class="chip-btn chip text-[13px] border border-line rounded-full px-3.5 py-2 text-muted text-left">Como o RAG reduz alucinações?</button>
+      <button type="button" class="chip-btn chip text-[13px] border border-line rounded-full px-3.5 py-2 text-muted text-left">Qual a estratégia de chunking ideal?</button>
+      <button type="button" class="chip-btn chip text-[13px] border border-line rounded-full px-3.5 py-2 text-muted text-left">Como o Qdrant faz a busca vetorial?</button>
+      <button type="button" class="chip-btn chip text-[13px] border border-line rounded-full px-3.5 py-2 text-muted text-left">Como funciona o pipeline de IA da Pluree?</button>
+      <button type="button" class="chip-btn chip text-[13px] border border-line rounded-full px-3.5 py-2 text-muted text-left">Quando usar Athena ou Redshift?</button>
+    </div>
+  </form>
+
+  <!-- pipeline steps -->
+  <ol id="steps" class="grid grid-cols-2 lg:grid-cols-5 gap-3 mt-6 list-none p-0" aria-label="Etapas do pipeline RAG">
+    <li class="step glass rounded-2xl p-4" data-step="0">
+      <div class="flex items-center gap-2.5">
+        <span class="dot w-2.5 h-2.5 rounded-full bg-white/25 shrink-0"></span>
+        <span class="font-mono text-[11px] text-muted">STEP 01</span>
+      </div>
+      <h3 class="font-bold text-[15px] mt-2.5">Ingestão</h3>
+      <p class="text-muted text-[12.5px] leading-relaxed mt-1">Pergunta normalizada e tokenizada para o pipeline.</p>
+      <div class="h-1 rounded-full bg-white/8 mt-3 overflow-hidden bg-white/5"><div class="bar h-full w-full rounded-full" style="background:linear-gradient(90deg,#8b7cff,#38e1ff);"></div></div>
+      <p class="step-meta font-mono text-[11px] text-cyan2 mt-2 h-4"></p>
+    </li>
+    <li class="step glass rounded-2xl p-4" data-step="1">
+      <div class="flex items-center gap-2.5">
+        <span class="dot w-2.5 h-2.5 rounded-full bg-white/25 shrink-0"></span>
+        <span class="font-mono text-[11px] text-muted">STEP 02</span>
+      </div>
+      <h3 class="font-bold text-[15px] mt-2.5">Embedding</h3>
+      <p class="text-muted text-[12.5px] leading-relaxed mt-1">Texto vira um vetor denso de 1.536 dimensões.</p>
+      <div class="h-1 rounded-full bg-white/5 mt-3 overflow-hidden"><div class="bar h-full w-full rounded-full" style="background:linear-gradient(90deg,#8b7cff,#38e1ff);"></div></div>
+      <p class="step-meta font-mono text-[11px] text-cyan2 mt-2 h-4"></p>
+    </li>
+    <li class="step glass rounded-2xl p-4" data-step="2">
+      <div class="flex items-center gap-2.5">
+        <span class="dot w-2.5 h-2.5 rounded-full bg-white/25 shrink-0"></span>
+        <span class="font-mono text-[11px] text-muted">STEP 03</span>
+      </div>
+      <h3 class="font-bold text-[15px] mt-2.5">Busca no Qdrant</h3>
+      <p class="text-muted text-[12.5px] leading-relaxed mt-1">Similaridade de cosseno sobre o índice vetorial (HNSW).</p>
+      <div class="h-1 rounded-full bg-white/5 mt-3 overflow-hidden"><div class="bar h-full w-full rounded-full" style="background:linear-gradient(90deg,#8b7cff,#38e1ff);"></div></div>
+      <p class="step-meta font-mono text-[11px] text-cyan2 mt-2 h-4"></p>
+    </li>
+    <li class="step glass rounded-2xl p-4" data-step="3">
+      <div class="flex items-center gap-2.5">
+        <span class="dot w-2.5 h-2.5 rounded-full bg-white/25 shrink-0"></span>
+        <span class="font-mono text-[11px] text-muted">STEP 04</span>
+      </div>
+      <h3 class="font-bold text-[15px] mt-2.5">Recuperação</h3>
+      <p class="text-muted text-[12.5px] leading-relaxed mt-1">Top-k chunks ranqueados viram o contexto da resposta.</p>
+      <div class="h-1 rounded-full bg-white/5 mt-3 overflow-hidden"><div class="bar h-full w-full rounded-full" style="background:linear-gradient(90deg,#8b7cff,#38e1ff);"></div></div>
+      <p class="step-meta font-mono text-[11px] text-cyan2 mt-2 h-4"></p>
+    </li>
+    <li class="step glass rounded-2xl p-4 col-span-2 lg:col-span-1" data-step="4">
+      <div class="flex items-center gap-2.5">
+        <span class="dot w-2.5 h-2.5 rounded-full bg-white/25 shrink-0"></span>
+        <span class="font-mono text-[11px] text-muted">STEP 05</span>
+      </div>
+      <h3 class="font-bold text-[15px] mt-2.5">Geração</h3>
+      <p class="text-muted text-[12.5px] leading-relaxed mt-1">O LLM responde ancorado no contexto — com fontes.</p>
+      <div class="h-1 rounded-full bg-white/5 mt-3 overflow-hidden"><div class="bar h-full w-full rounded-full" style="background:linear-gradient(90deg,#8b7cff,#38e1ff);"></div></div>
+      <p class="step-meta font-mono text-[11px] text-cyan2 mt-2 h-4"></p>
+    </li>
+  </ol>
+
+  <!-- live panels -->
+  <div class="grid lg:grid-cols-5 gap-4 mt-4">
+    <!-- console + embedding -->
+    <div class="lg:col-span-2 flex flex-col gap-4">
+      <div class="glass-strong rounded-3xl p-5 flex-1">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="mono-tag text-muted">Console do pipeline</h3>
+          <span class="flex gap-1.5" aria-hidden="true"><span class="w-2.5 h-2.5 rounded-full bg-rose2/70"></span><span class="w-2.5 h-2.5 rounded-full bg-amber2/70"></span><span class="w-2.5 h-2.5 rounded-full bg-mint/70"></span></span>
+        </div>
+        <div id="console" class="font-mono text-[12.5px] leading-[1.9] text-[#a9b4dd] min-h-[168px]" aria-live="polite">
+          <p class="text-muted">// aguardando uma pergunta…<br />// o log de cada etapa aparece aqui, em tempo real.</p>
+        </div>
+      </div>
+      <div class="glass rounded-3xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="mono-tag text-muted">Embedding da pergunta</h3>
+          <span id="emb-label" class="font-mono text-[11px] text-cyan2">vetor · 1.536 dims</span>
+        </div>
+        <div id="emb-viz" class="flex items-end gap-[3px] h-20" aria-hidden="true"></div>
+        <p class="font-mono text-[11px] text-muted mt-3 truncate" id="emb-preview">[0.012, −0.084, 0.231, …] — representação densa do significado</p>
+      </div>
+    </div>
+
+    <!-- chunks + answer -->
+    <div class="lg:col-span-3 flex flex-col gap-4">
+      <div class="glass rounded-3xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="mono-tag text-muted">Chunks recuperados · Qdrant</h3>
+          <span id="chunks-count" class="font-mono text-[11px] text-muted">nenhuma busca ainda</span>
+        </div>
+        <div id="chunks" class="grid sm:grid-cols-3 gap-3">
+          <p class="text-muted text-sm sm:col-span-3 py-6 text-center border border-dashed border-line rounded-2xl">Os trechos mais relevantes da base aparecem aqui, com o score de similaridade de cada um.</p>
+        </div>
+      </div>
+
+      <article class="glass-strong rounded-3xl p-5 md:p-6 flex-1" aria-labelledby="answer-title">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h3 id="answer-title" class="mono-tag text-muted">Resposta gerada</h3>
+          <div class="flex gap-4 font-mono text-[11px] text-muted">
+            <span>latência <strong id="m-latency" class="text-cyan2 font-medium">—</strong></span>
+            <span>tokens <strong id="m-tokens" class="text-cyan2 font-medium">—</strong></span>
+            <span>modelo <strong class="text-cyan2 font-medium">claude · bedrock</strong></span>
+          </div>
+        </div>
+        <div id="answer" class="text-[15px] leading-[1.85] text-[#dfe4f7] min-h-[120px]">
+          <p class="text-muted">A resposta aparece aqui, digitada token a token, montada <em class="not-italic text-white/80">somente</em> a partir dos chunks recuperados — é assim que o RAG mantém o modelo honesto.</p>
+        </div>
+        <div id="answer-sources" class="mt-5 pt-4 border-t border-line hidden">
+          <p class="mono-tag text-muted mb-2.5">Fontes citadas</p>
+          <ul id="sources-list" class="flex flex-wrap gap-2 text-[12px] font-mono"></ul>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ COMO FUNCIONA O RAG ============ -->
+<section id="rag" class="max-w-7xl mx-auto px-5 lg:px-8 pt-20 md:pt-28 pb-4 scroll-mt-20" aria-labelledby="rag-title">
+  <div class="mb-10 reveal">
+    <p class="mono-tag text-violet2 mb-3">02 · Conceito</p>
+    <h2 id="rag-title" class="text-3xl md:text-5xl font-extrabold tracking-tight">Como funciona o <span class="grad-text">RAG</span></h2>
+    <p class="text-muted max-w-2xl mt-4 leading-relaxed">Retrieval-Augmented Generation resolve o maior problema dos LLMs: eles não conhecem os <em class="not-italic text-white/85">seus</em> dados — e inventam o resto. O RAG busca primeiro, gera depois.</p>
+  </div>
+
+  <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <article class="glass rounded-3xl p-6 rag-card">
+      <span class="font-mono text-cyan2 text-sm">/01</span>
+      <h3 class="font-bold text-lg mt-3">Ingestão &amp; chunking</h3>
+      <p class="text-muted text-sm leading-relaxed mt-2">Documentos são limpos e fatiados em chunks de ~512 tokens com overlap de 64. O tamanho certo equilibra contexto suficiente para responder e precisão na busca — chunk grande demais dilui o significado, pequeno demais perde o contexto.</p>
+    </article>
+    <article class="glass rounded-3xl p-6 rag-card">
+      <span class="font-mono text-cyan2 text-sm">/02</span>
+      <h3 class="font-bold text-lg mt-3">Embeddings</h3>
+      <p class="text-muted text-sm leading-relaxed mt-2">Cada chunk passa por um modelo de embedding e vira um ponto num espaço de 1.536 dimensões, onde proximidade geométrica significa proximidade de significado. "Carro" e "automóvel" ficam vizinhos — mesmo sem compartilhar uma letra.</p>
+    </article>
+    <article class="glass rounded-3xl p-6 rag-card">
+      <span class="font-mono text-cyan2 text-sm">/03</span>
+      <h3 class="font-bold text-lg mt-3">Índice vetorial</h3>
+      <p class="text-muted text-sm leading-relaxed mt-2">Os vetores são indexados no Qdrant com HNSW, um grafo de vizinhos aproximados que responde em milissegundos mesmo com milhões de pontos — sem varrer a base inteira a cada pergunta.</p>
+    </article>
+    <article class="glass rounded-3xl p-6 rag-card">
+      <span class="font-mono text-cyan2 text-sm">/04</span>
+      <h3 class="font-bold text-lg mt-3">Busca &amp; reranking</h3>
+      <p class="text-muted text-sm leading-relaxed mt-2">A pergunta é embedada com o mesmo modelo e comparada por similaridade de cosseno. Os top-k candidatos podem passar por um reranker que reordena pelo contexto real da pergunta, não só pela geometria.</p>
+    </article>
+    <article class="glass rounded-3xl p-6 rag-card">
+      <span class="font-mono text-cyan2 text-sm">/05</span>
+      <h3 class="font-bold text-lg mt-3">Geração ancorada</h3>
+      <p class="text-muted text-sm leading-relaxed mt-2">Os chunks entram no prompt como contexto, com a instrução de responder apenas a partir deles e citar as fontes. Se a base não sabe, o modelo diz que não sabe — em vez de alucinar com confiança.</p>
+    </article>
+    <article class="rounded-3xl p-6 rag-card" style="background:linear-gradient(150deg, rgba(139,124,255,.18), rgba(56,225,255,.08)); border:1px solid rgba(139,124,255,.35);">
+      <span class="font-mono text-white text-sm">→ resultado</span>
+      <h3 class="font-bold text-lg mt-3">Por que isso importa</h3>
+      <p class="text-[#cfd6f5] text-sm leading-relaxed mt-2">Respostas auditáveis, base atualizável sem retreinar o modelo e custo por consulta muito menor que fine-tuning. É a arquitetura por trás de assistentes corporativos, suporte inteligente e busca semântica em produção.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ============ ARQUITETURA ============ -->
+<section id="arquitetura" class="max-w-7xl mx-auto px-5 lg:px-8 pt-20 md:pt-28 pb-4 scroll-mt-20" aria-labelledby="arch-title">
+  <div class="mb-10 reveal">
+    <p class="mono-tag text-violet2 mb-3">03 · Arquitetura</p>
+    <h2 id="arch-title" class="text-3xl md:text-5xl font-extrabold tracking-tight">Do documento bruto <span class="grad-text">à resposta</span></h2>
+    <p class="text-muted max-w-2xl mt-4 leading-relaxed">A mesma arquitetura que roda neste playground é a que implantei em produção na Pluree: pipeline de documentos com esteira de transcrição, busca vetorial e IA generativa sobre a AWS.</p>
+  </div>
+
+  <!-- diagram -->
+  <div class="glass-strong rounded-3xl p-5 md:p-8 reveal" role="img" aria-label="Diagrama da arquitetura: documentos entram por uma API FastAPI, são processados por uma esteira com Lambda e S3, embedados e indexados no Qdrant; consultas passam por Athena e Redshift para dados estruturados e pelo Bedrock para geração.">
+    <div class="grid lg:grid-cols-[1fr_auto_1fr_auto_1fr] gap-4 items-stretch">
+      <div class="flex flex-col gap-3">
+        <div class="arch-node glass rounded-2xl p-4">
+          <p class="mono-tag text-cyan2">Entrada</p>
+          <h3 class="font-bold mt-1.5 text-[15px]">Documentos &amp; áudio</h3>
+          <p class="text-muted text-[12.5px] mt-1 leading-relaxed">PDFs, páginas e áudios de atendimento chegam pela API.</p>
+        </div>
+        <div class="arch-node glass rounded-2xl p-4">
+          <p class="mono-tag text-cyan2">Esteira</p>
+          <h3 class="font-bold mt-1.5 text-[15px]">Transcrição · STT</h3>
+          <p class="text-muted text-[12.5px] mt-1 leading-relaxed">Áudio vira texto, texto é limpo, fatiado e normalizado.</p>
+        </div>
+      </div>
+      <div class="hidden lg:flex items-center justify-center" aria-hidden="true">
+        <svg width="44" height="24" viewBox="0 0 44 24" fill="none"><path class="node-link" d="M2 12h36m0 0-6-6m6 6-6 6" stroke="#8b7cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="flex flex-col gap-3">
+        <div class="arch-node rounded-2xl p-4" style="background:linear-gradient(150deg, rgba(139,124,255,.16), rgba(56,225,255,.05)); border:1px solid rgba(139,124,255,.45);">
+          <p class="mono-tag text-violet2">Núcleo vetorial</p>
+          <h3 class="font-bold mt-1.5 text-[15px]">Embeddings → Qdrant</h3>
+          <p class="text-muted text-[12.5px] mt-1 leading-relaxed">Vetores de 1.536 dims indexados com HNSW + payload de metadados.</p>
+        </div>
+        <div class="arch-node glass rounded-2xl p-4">
+          <p class="mono-tag text-cyan2">Dados estruturados</p>
+          <h3 class="font-bold mt-1.5 text-[15px]">Athena · Redshift</h3>
+          <p class="text-muted text-[12.5px] mt-1 leading-relaxed">Consultas analíticas alimentam o contexto com números reais.</p>
+        </div>
+      </div>
+      <div class="hidden lg:flex items-center justify-center" aria-hidden="true">
+        <svg width="44" height="24" viewBox="0 0 44 24" fill="none"><path class="node-link" d="M2 12h36m0 0-6-6m6 6-6 6" stroke="#38e1ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="flex flex-col gap-3">
+        <div class="arch-node glass rounded-2xl p-4">
+          <p class="mono-tag text-cyan2">Geração</p>
+          <h3 class="font-bold mt-1.5 text-[15px]">LLM via Bedrock</h3>
+          <p class="text-muted text-[12.5px] mt-1 leading-relaxed">Prompt ancorado nos chunks + dados, resposta com citações.</p>
+        </div>
+        <div class="arch-node glass rounded-2xl p-4">
+          <p class="mono-tag text-cyan2">Infraestrutura</p>
+          <h3 class="font-bold mt-1.5 text-[15px]">AWS · ECS · Lambda · S3</h3>
+          <p class="text-muted text-[12.5px] mt-1 leading-relaxed">Serviços separados, escaláveis, com observabilidade por etapa.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- stack -->
+  <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+    <article class="glass rounded-3xl p-5 stack-card">
+      <h3 class="font-bold flex items-center gap-2 text-[15px]"><span class="w-2 h-2 rounded-full bg-violet2"></span>Python · FastAPI</h3>
+      <p class="text-muted text-[13px] leading-relaxed mt-2">API do pipeline: ingestão assíncrona, fila de processamento e endpoint de consulta com streaming da resposta.</p>
+    </article>
+    <article class="glass rounded-3xl p-5 stack-card">
+      <h3 class="font-bold flex items-center gap-2 text-[15px]"><span class="w-2 h-2 rounded-full bg-cyan2"></span>Qdrant</h3>
+      <p class="text-muted text-[13px] leading-relaxed mt-2">Banco vetorial open source: HNSW, filtros por payload e busca híbrida (densa + esparsa) em milissegundos.</p>
+    </article>
+    <article class="glass rounded-3xl p-5 stack-card">
+      <h3 class="font-bold flex items-center gap-2 text-[15px]"><span class="w-2 h-2 rounded-full bg-amber2"></span>AWS Bedrock</h3>
+      <p class="text-muted text-[13px] leading-relaxed mt-2">LLMs gerenciados via API — geração e embeddings sem operar GPU, com governança e logs da AWS.</p>
+    </article>
+    <article class="glass rounded-3xl p-5 stack-card">
+      <h3 class="font-bold flex items-center gap-2 text-[15px]"><span class="w-2 h-2 rounded-full bg-mint"></span>Athena · Redshift</h3>
+      <p class="text-muted text-[13px] leading-relaxed mt-2">Camada analítica: SQL sobre o data lake no S3 (Athena) e warehouse para consultas pesadas (Redshift).</p>
+    </article>
+  </div>
+</section>
+
+<!-- ============ CÓDIGO ============ -->
+<section id="codigo" class="max-w-7xl mx-auto px-5 lg:px-8 pt-20 md:pt-28 pb-24 scroll-mt-20" aria-labelledby="code-title">
+  <div class="mb-10 reveal">
+    <p class="mono-tag text-violet2 mb-3">04 · Código</p>
+    <h2 id="code-title" class="text-3xl md:text-5xl font-extrabold tracking-tight">Por baixo <span class="grad-text">do capô</span></h2>
+    <p class="text-muted max-w-2xl mt-4 leading-relaxed">O essencial do pipeline em Python — os mesmos três arquivos que sustentam o playground acima.</p>
+  </div>
+
+  <div class="glass-strong rounded-3xl overflow-hidden reveal">
+    <div class="flex flex-wrap items-center gap-2 px-4 md:px-5 pt-4" role="tablist" aria-label="Arquivos de código">
+      <button class="tab-btn font-mono text-[12.5px] px-4 py-2.5 rounded-lg border border-line text-muted transition" role="tab" aria-selected="true" data-tab="0">pipeline.py</button>
+      <button class="tab-btn font-mono text-[12.5px] px-4 py-2.5 rounded-lg border border-line text-muted transition" role="tab" aria-selected="false" data-tab="1">chunking.py</button>
+      <button class="tab-btn font-mono text-[12.5px] px-4 py-2.5 rounded-lg border border-line text-muted transition" role="tab" aria-selected="false" data-tab="2">api.py</button>
+      <button id="copy-btn" class="ml-auto inline-flex items-center gap-2 font-mono text-[12.5px] px-4 py-2.5 rounded-lg border border-line text-muted hover:text-white hover:border-cyan2/50 transition">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span id="copy-label">copiar</span>
+      </button>
+    </div>
+    <div class="code-scroll p-4 md:p-6">
+      <pre class="font-mono text-[12.5px] md:text-[13px] leading-[1.75]"><code id="code-view"></code></pre>
+    </div>
+    <div class="px-5 md:px-6 py-4 border-t border-line flex flex-wrap gap-x-8 gap-y-2 font-mono text-[11.5px] text-muted">
+      <span>linguagem <strong class="text-white/85 font-medium">python 3.12</strong></span>
+      <span>dependências <strong class="text-white/85 font-medium">qdrant-client · boto3 · fastapi</strong></span>
+      <span>licença <strong class="text-white/85 font-medium">MIT</strong></span>
+    </div>
+  </div>
+
+  <div class="mt-14 glass rounded-3xl p-6 md:p-8 flex flex-col md:flex-row md:items-center gap-6 reveal">
+    <div class="flex-1">
+      <h3 class="font-extrabold text-2xl tracking-tight">Quem construiu este lab</h3>
+      <p class="text-muted text-sm leading-relaxed mt-2 max-w-xl">Karolaine Brandelero — Engenheira de IA e Forward Deployed Engineer. Projetei e entreguei este pipeline em produção na Pluree (via MIAU): esteira de documentos, busca vetorial com Qdrant e geração com LLMs na AWS.</p>
+    </div>
+    <div class="flex flex-wrap gap-3">
+      <a href="https://github.com/bkarln" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-xl px-5 py-3 font-semibold text-sm text-ink" style="background:linear-gradient(92deg,#8b7cff,#38e1ff);">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.75 2.69 1.25 3.34.95.1-.74.4-1.25.72-1.53-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28 1.06.78.57-.01 1.08-.01 2.2 0 1.58.01 2.85 0 1.08.73 1.17 3.23-1.28 10.9C23.5 21.38 23.5 5.65 12 .5Z"/></svg>
+        github.com/bkarln
+      </a>
+      <a href="#playground" class="inline-flex items-center gap-2 rounded-xl px-5 py-3 font-semibold text-sm glass">Voltar ao playground</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="border-t border-line">
+  <div class="max-w-7xl mx-auto px-5 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-4 text-[13px] text-muted">
+    <p><strong class="text-white/85 font-semibold">NEURAL<span class="text-cyan2">LAB</span></strong> · Playground de portfólio — o pipeline é simulado no navegador com uma base de conhecimento real sobre RAG.</p>
+    <p class="font-mono text-[12px]">three.js · gsap · tailwind · qdrant (conceito)</p>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ================= MARQUEE ================= */
+  var terms = ["embeddings · 1.536 dims","qdrant · índice HNSW","similaridade de cosseno","chunking · 512 tokens + overlap","aws bedrock · geração","athena · redshift","reranking contextual","top-k retrieval","fastapi · python","lambda · ecs · s3","busca híbrida densa + esparsa","grounding com citações"];
+  var html = terms.map(function(t){ return '<span class="flex items-center gap-10"><span>'+t+'</span><span class="text-violet2">◆</span></span>'; }).join("");
+  document.getElementById("marquee-a").innerHTML = html;
+  document.getElementById("marquee-b").innerHTML = html;
+
+  /* ================= EMBEDDING BARS ================= */
+  var embViz = document.getElementById("emb-viz");
+  var bars = [];
+  for (var i = 0; i < 56; i++) {
+    var b = document.createElement("div");
+    b.className = "emb-bar";
+    b.style.height = (8 + Math.random() * 22) + "%";
+    b.style.opacity = "0.45";
+    embViz.appendChild(b);
+    bars.push(b);
+  }
+  function seedRand(seed) { var s = seed; return function(){ s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
+  function animateEmbedding(question) {
+    var seed = 7;
+    for (var j = 0; j < question.length; j++) seed += question.charCodeAt(j) * (j + 3);
+    var rnd = seedRand(seed);
+    bars.forEach(function(bar, idx){
+      var v = rnd();
+      var h = 12 + Math.pow(v, 1.4) * 88;
+      setTimeout(function(){
+        bar.style.height = h + "%";
+        bar.style.opacity = (0.5 + v * 0.5).toFixed(2);
+      }, reduced ? 0 : idx * 14);
+    });
+    var vals = [];
+    var r2 = seedRand(seed + 11);
+    for (var k = 0; k < 6; k++) vals.push((r2() * 2 - 1).toFixed(3));
+    document.getElementById("emb-preview").textContent =
+      "[" + vals.join(", ") + ", …] — 1.536 dimensões calculadas";
+  }
+  window.__animateEmbedding = animateEmbedding;
+
+  /* ================= THREE.JS NEURAL NETWORK ================= */
+  var pulse = 0; // 0..1 — sobe durante a execução do pipeline
+  window.__neuralPulse = function(v){ pulse = Math.max(pulse, v); };
+
+  (function initThree(){
+    var canvas = document.getElementById("neural-canvas");
+    if (!window.THREE || !canvas) return;
+    var renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true }); }
+    catch(e){ return; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(58, 1, 0.1, 100);
+    camera.position.z = 15;
+
+    var N = window.innerWidth < 640 ? 70 : 120;
+    var R = 8.2;
+    var positions = new Float32Array(N * 3);
+    var colors = new Float32Array(N * 3);
+    var pts = [];
+    var cViolet = new THREE.Color(0x8b7cff), cCyan = new THREE.Color(0x38e1ff), cMint = new THREE.Color(0x4ade9e);
+    for (var i = 0; i < N; i++) {
+      var phi = Math.acos(2 * Math.random() - 1);
+      var theta = Math.random() * Math.PI * 2;
+      var r = R * (0.35 + Math.random() * 0.75);
+      var x = r * Math.sin(phi) * Math.cos(theta);
+      var y = r * Math.sin(phi) * Math.sin(theta) * 0.72;
+      var z = r * Math.cos(phi);
+      pts.push(new THREE.Vector3(x, y, z));
+      positions.set([x, y, z], i * 3);
+      var c = Math.random() < 0.62 ? cViolet : (Math.random() < 0.75 ? cCyan : cMint);
+      colors.set([c.r, c.g, c.b], i * 3);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    var mat = new THREE.PointsMaterial({ size: 0.17, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    var points = new THREE.Points(geo, mat);
+    scene.add(points);
+
+    var linePos = [];
+    for (var a = 0; a < N; a++) {
+      for (var bIdx = a + 1; bIdx < N; bIdx++) {
+        if (pts[a].distanceTo(pts[bIdx]) < 3.4) {
+          linePos.push(pts[a].x, pts[a].y, pts[a].z, pts[bIdx].x, pts[bIdx].y, pts[bIdx].z);
+        }
+      }
+    }
+    var lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(linePos), 3));
+    var lineMat = new THREE.LineBasicMaterial({ color: 0x5a6cff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
+    var lines = new THREE.LineSegments(lineGeo, lineMat);
+    scene.add(lines);
+
+    var group = new THREE.Group();
+    scene.add(group); group.add(points); group.add(lines);
+
+    var mouseX = 0, mouseY = 0;
+    window.addEventListener("pointermove", function(e){
+      mouseX = (e.clientX / window.innerWidth - 0.5);
+      mouseY = (e.clientY / window.innerHeight - 0.5);
+    }, { passive: true });
+
+    function resize(){
+      var w = canvas.clientWidth || canvas.parentElement.clientWidth;
+      var h = canvas.clientHeight || canvas.parentElement.clientHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    var clock = new THREE.Clock();
+    (function tick(){
+      requestAnimationFrame(tick);
+      var t = clock.getElapsedTime();
+      pulse *= 0.985;
+      var speed = reduced ? 0.01 : 0.05 + pulse * 0.35;
+      group.rotation.y += speed * 0.016;
+      group.rotation.x += (mouseY * 0.35 - group.rotation.x) * 0.03;
+      group.rotation.z += (mouseX * 0.12 - group.rotation.z) * 0.02;
+      var s = 1 + Math.sin(t * (1.1 + pulse * 3.2)) * (0.016 + pulse * 0.05);
+      group.scale.set(s, s, s);
+      mat.size = 0.17 + Math.sin(t * 2.2) * 0.02 + pulse * 0.13;
+      lineMat.opacity = 0.14 + pulse * 0.3 + Math.sin(t * 1.4) * 0.03;
+      renderer.render(scene, camera);
+    })();
+  })();
+
+  /* ================= GSAP REVEALS + COUNTERS ================= */
+  if (window.gsap) {
+    gsap.from(".hero-in", { y: reduced ? 0 : 26, opacity: 0, duration: 0.9, stagger: 0.09, ease: "power3.out", delay: 0.1 });
+    if (window.ScrollTrigger) {
+      gsap.registerPlugin(ScrollTrigger);
+      gsap.utils.toArray(".reveal").forEach(function(el){
+        gsap.from(el, { y: reduced ? 0 : 30, opacity: 0, duration: 0.85, ease: "power3.out",
+          scrollTrigger: { trigger: el, start: "top 86%" } });
+      });
+      gsap.utils.toArray(".rag-card, .stack-card").forEach(function(el, i){
+        gsap.from(el, { y: reduced ? 0 : 24, opacity: 0, duration: 0.7, delay: (i % 3) * 0.08, ease: "power3.out",
+          scrollTrigger: { trigger: el, start: "top 90%" } });
+      });
+    }
+  }
+  var counted = false;
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (en.isIntersecting && !counted) {
+        counted = true;
+        document.querySelectorAll("[data-count]").forEach(function(el){
+          var target = parseInt(el.getAttribute("data-count"), 10);
+          var start = performance.now(), dur = reduced ? 1 : 1400;
+          (function stepFn(now){
+            var p = Math.min((now - start) / dur, 1);
+            el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString("pt-BR");
+            if (p < 1) requestAnimationFrame(stepFn);
+          })(start);
+        });
+      }
+    });
+  }, { threshold: 0.4 });
+  document.querySelectorAll("[data-count]").forEach(function(el){ io.observe(el); });
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, reduced ? Math.min(ms, 60) : ms); }); };
+
+  /* ============ BASE DE CONHECIMENTO (chunks reais do lab) ============ */
+  var KB = [
+    { id:"rag", fonte:"guia-rag.md", titulo:"RAG e alucinação",
+      texto:"LLMs geram texto por probabilidade e podem afirmar fatos falsos com total confiança — a chamada alucinação. O RAG ancora a geração em documentos recuperados: o modelo só responde a partir do contexto fornecido e cita as fontes, tornando cada afirmação auditável.",
+      keys:["alucinacao","alucinações","rag","confianca","inventar","falso","ancora","fontes","o que e rag","como funciona o rag"] },
+    { id:"chunking", fonte:"chunking.md", titulo:"Estratégia de chunking",
+      texto:"A estratégia que uso em produção: chunks de ~512 tokens com overlap de 64, respeitando fronteiras semânticas (parágrafos e seções) sempre que possível. Chunks menores aumentam a precisão da busca; maiores preservam contexto. O overlap evita que uma ideia cortada ao meio se perca.",
+      keys:["chunking","chunk","fatiar","tamanho","overlap","tokens","documentos tecnicos","estrategia"] },
+    { id:"qdrant", fonte:"qdrant-internals.md", titulo:"Busca vetorial no Qdrant",
+      texto:"O Qdrant indexa os vetores num grafo HNSW (Hierarchical Navigable Small World): a busca começa em camadas esparsas de vizinhos distantes e desce até os vizinhos mais próximos do vetor da pergunta, medidos por similaridade de cosseno. Resultado: busca aproximada em milissegundos sobre milhões de vetores, com filtros por metadados.",
+      keys:["qdrant","busca vetorial","hnsw","cosseno","similaridade","indice","vetorial","encontra","parecidos"] },
+    { id:"pluree", fonte:"case-pluree.md", titulo:"Pipeline de IA da Pluree",
+      texto:"Na Pluree, construí a esteira completa: documentos e áudios entram pela API, o áudio é transcrito (STT), o texto é armazenado no S3, fatiado e embedado; os vetores vivem no Qdrant e a resposta é gerada por LLM via AWS Bedrock, com consultas analíticas em Athena e Redshift alimentando o contexto. O sistema está em produção, atendendo clientes reais.",
+      keys:["pluree","pipeline","producao","case","esteira","transcricao","audio","sistema"] },
+    { id:"dados", fonte:"dados-estruturados.md", titulo:"Athena × Redshift",
+      texto:"Athena roda SQL direto sobre arquivos no S3 — ideal para consultas esporádicas e exploração, pagando por byte escaneado. Redshift é um warehouse com dados residentes e otimizados — melhor para consultas analíticas pesadas e recorrentes, dashboards e joins complexos. No RAG, os dois alimentam o contexto com números estruturados que não estão nos documentos.",
+      keys:["athena","redshift","sql","dados","estruturados","warehouse","s3","consulta","quando usar"] },
+    { id:"embeddings", fonte:"embeddings.md", titulo:"Embeddings e significado",
+      texto:"Um embedding transforma texto num vetor denso — aqui, 1.536 números — treinado para que textos com significados próximos fiquem geometricamente próximos. É o que permite buscar por sentido, e não por palavra-chave: 'carro' encontra 'automóvel' mesmo sem nenhuma letra em comum.",
+      keys:["embedding","embeddings","vetor","significado","dimensoes","semantica","palavra-chave"] },
+    { id:"reranking", fonte:"reranking.md", titulo:"Reranking contextual",
+      texto:"A busca vetorial devolve candidatos por proximidade geométrica; o reranker relê pergunta e candidatos juntos e reordena pelo encaixe real de contexto. Na prática, eleva a precisão do top-3 de forma consistente — ao custo de alguns milissegundos por consulta.",
+      keys:["reranking","reranker","reordenar","precisao","top-k","candidatos"] },
+    { id:"avaliacao", fonte:"avaliacao.md", titulo:"Avaliando um RAG",
+      texto:"RAG se avalia em duas camadas: recuperação (os chunks certos voltaram? recall@k e precisão do contexto) e geração (a resposta é fiel ao contexto? faithfulness). Sem essas métricas, 'funciona' é só impressão — com elas, cada ajuste de chunking ou de prompt vira uma decisão medida.",
+      keys:["avaliacao","metricas","qualidade","faithfulness","recall","testar","medir"] }
+  ];
+
+  var ANSWERS = {
+    rag: "O RAG reduz alucinações mudando a tarefa do modelo: em vez de responder \"de cabeça\", a partir do que memorizou no treino, ele responde a partir de trechos reais recuperados da sua base no momento da pergunta [1]. Três mecanismos fazem a diferença: (1) o prompt restringe a resposta ao contexto fornecido — se a informação não está nos chunks, a instrução é dizer que não sabe; (2) cada afirmação pode citar a fonte, o que torna a resposta auditável por humanos e por avaliadores automáticos [1]; (3) a base pode ser atualizada a qualquer momento sem retreinar o modelo. Não é uma garantia absoluta — um chunk errado ainda pode induzir erro — mas transforma um problema invisível (o modelo inventando) num problema mensurável: basta avaliar se os chunks certos foram recuperados [2].",
+    chunking: "A estratégia que uso em produção — e que está configurada neste lab — é fatiar em ~512 tokens com overlap de 64, respeitando fronteiras semânticas como parágrafos e títulos de seção sempre que o documento permite [1]. O raciocínio: chunks menores têm significado mais concentrado, então a busca vetorial fica mais precisa; chunks maiores preservam o raciocínio completo de um trecho. 512 tokens é o ponto de equilíbrio que funcionou melhor nos meus testes para documentos técnicos. O overlap de 64 tokens garante que uma ideia cortada na fronteira apareça inteira no chunk seguinte [1]. Para documentos muito estruturados (contratos, manuais com numeração), vale fatiar pela estrutura lógica em vez de por tamanho fixo — e medir o efeito com recall@k antes de decidir [2].",
+    qdrant: "O Qdrant não compara sua pergunta com todos os vetores da base, um por um — isso seria lento demais. Ele indexa os vetores num grafo chamado HNSW: imagine camadas de \"atalhos\" entre vetores, das rotas longas até as ruas do bairro [1]. A busca entra pela camada mais esparsa, salta para o vizinho mais próximo do seu vetor, desce de camada refinando o caminho e termina nos vizinhos imediatos — medidos por similaridade de cosseno, que compara a direção dos vetores (o significado), não o tamanho deles [1]. O resultado é uma busca aproximada com precisão altíssima em poucos milissegundos, e o Qdrant ainda aplica filtros de metadados (fonte, data, tipo de documento) durante a própria busca, não depois dela [2].",
+    pluree: "O pipeline da Pluree — que projetei e entreguei como Forward Deployed Engineer — funciona como uma esteira: documentos e áudios de atendimento entram por uma API em Python; o áudio passa por transcrição automática (STT) e todo o texto é armazenado no S3 [1]. Na sequência, o conteúdo é fatiado em chunks, transformado em embeddings e indexado no Qdrant, que responde às buscas semânticas em milissegundos [1]. Na hora da resposta, o LLM (via AWS Bedrock) recebe os chunks recuperados mais dados estruturados consultados em Athena e Redshift — números e registros que não estão nos documentos [1]. Tudo roda em serviços separados na AWS (ECS, Lambda), com observabilidade por etapa, e está em produção atendendo clientes reais [2].",
+    dados: "A regra prática: Athena para explorar, Redshift para operar. O Athena executa SQL diretamente sobre os arquivos no S3, sem servidor e cobrando por byte escaneado — perfeito para consultas esporádicas, investigações e protótipos [1]. O Redshift é um data warehouse: os dados moram nele, otimizados em colunas, e consultas pesadas e recorrentes (dashboards, joins complexos, agregações sobre bilhões de linhas) rodam muito mais rápido e com custo previsível [1]. Num pipeline RAG, os dois têm o mesmo papel conceitual: trazer para o contexto os dados estruturados — valores, datas, registros — que não vivem dentro dos documentos de texto [2].",
+    embeddings: "Um embedding é a tradução de um texto para geometria: um modelo treinado transforma a frase em 1.536 números, posicionando-a num espaço onde distância significa diferença de significado [1]. É isso que separa a busca semântica da busca por palavra-chave: 'como reduzo o custo da nuvem?' encontra um documento sobre 'otimização de gastos em AWS' mesmo sem compartilhar quase nenhuma palavra [1]. Neste playground, a visualização acima do console é exatamente esse vetor sendo calculado para a sua pergunta. A qualidade do embedding define o teto de qualidade de todo o RAG — chunking e reranking só refinam o que a geometria já separou [2].",
+    reranking: "Busca vetorial e reranking resolvem problemas diferentes. A busca no Qdrant é geométrica e rápida: devolve os candidatos mais próximos do vetor da pergunta, mas 'próximo no espaço' nem sempre é 'responde à pergunta' [1]. O reranker relê cada candidato junto com a pergunta — um modelo cross-encoder que pontua o encaixe real entre os dois textos — e reordena a lista antes de montar o contexto [1]. Na prática, isso empurra o chunk certo para o top-3 com consistência, ao custo de alguns milissegundos. Em sistemas com latência folgada e perguntas ambíguas, é um dos ajustes com melhor custo-benefício de todo o pipeline [2].",
+    avaliacao: "Avaliar um RAG é avaliar duas máquinas diferentes. A primeira é a recuperação: dos chunks que deveriam voltar, quantos voltaram (recall@k)? O contexto recuperado é preciso ou vem cheio de ruído? [1] A segunda é a geração: a resposta é fiel ao contexto (faithfulness), responde ao que foi perguntado e cita as fontes certas? [1] Com essas métricas, cada decisão — tamanho do chunk, top-k, modelo de embedding, prompt — deixa de ser gosto e vira experimento: muda, mede, compara. Sem elas, 'o RAG piorou' é impossível de diagnosticar: você não sabe se quebrou a busca ou a geração [2]."
+  };
+
+  function tokenize(s){
+    return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(function(w){ return w.length > 2; });
+  }
+  function scoreChunks(q){
+    var qTokens = tokenize(q);
+    var qNorm = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return KB.map(function(chunk){
+      var hits = 0;
+      chunk.keys.forEach(function(k){
+        var kn = k.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (qNorm.indexOf(kn) >= 0) hits += 3;
+      });
+      var textTokens = tokenize(chunk.texto + " " + chunk.titulo);
+      qTokens.forEach(function(t){ if (textTokens.indexOf(t) >= 0) hits += 1; });
+      var h = 0; for (var i = 0; i < q.length; i++) h = (h * 31 + q.charCodeAt(i)) % 997;
+      var jitter = ((h + chunk.id.length * 37) % 40) / 1000;
+      var score = Math.min(0.97, 0.52 + hits * 0.055 + jitter);
+      return { chunk: chunk, score: score, hits: hits };
+    }).sort(function(a, b){ return b.score - a.score; });
+  }
+
+  /* ============ UI refs ============ */
+  var form = document.getElementById("ask-form");
+  var input = document.getElementById("question");
+  var runBtn = document.getElementById("run-btn");
+  var runLabel = document.getElementById("run-label");
+  var consoleEl = document.getElementById("console");
+  var chunksEl = document.getElementById("chunks");
+  var chunksCount = document.getElementById("chunks-count");
+  var answerEl = document.getElementById("answer");
+  var sourcesWrap = document.getElementById("answer-sources");
+  var sourcesList = document.getElementById("sources-list");
+  var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));
+  var running = false;
+  var runStart = 0;
+
+  function elapsed(){ return ((performance.now() - runStart) / 1000).toFixed(2).replace(".", ",") + "s"; }
+  function log(line, color){
+    var p = document.createElement("p");
+    p.className = "console-line";
+    if (color) p.style.color = color;
+    p.innerHTML = line;
+    consoleEl.appendChild(p);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+  function setStep(i, state, meta){
+    var el = steps[i];
+    el.classList.remove("active", "done", "pulse-ring");
+    if (state) el.classList.add(state);
+    if (state === "active") el.classList.add("pulse-ring");
+    if (meta !== undefined) el.querySelector(".step-meta").textContent = meta;
+  }
+  function resetRun(){
+    steps.forEach(function(el){ el.classList.remove("active", "done", "pulse-ring"); el.querySelector(".step-meta").textContent = ""; });
+    consoleEl.innerHTML = "";
+    sourcesWrap.classList.add("hidden");
+    sourcesList.innerHTML = "";
+  }
+
+  function renderChunks(top){
+    chunksEl.innerHTML = "";
+    chunksCount.textContent = top.length + " chunks exibidos · top-k = 5";
+    top.forEach(function(item, i){
+      var card = document.createElement("article");
+      card.className = "chunk-card glass rounded-2xl p-4 flex flex-col";
+      card.style.animationDelay = (i * 0.13) + "s";
+      card.innerHTML =
+        '<div class="flex items-center justify-between gap-2">' +
+          '<span class="font-mono text-[11px] text-cyan2">[' + (i + 1) + '] ' + item.chunk.fonte + '</span>' +
+          '<span class="font-mono text-[11px] text-mint">' + Math.round(item.score * 100) + '%</span>' +
+        '</div>' +
+        '<div class="h-1.5 rounded-full bg-white/5 mt-2.5 overflow-hidden"><div class="score-fill h-full rounded-full" style="width:0%; background:linear-gradient(90deg,#8b7cff,#38e1ff);"></div></div>' +
+        '<h4 class="font-semibold text-[13.5px] mt-3">' + item.chunk.titulo + '</h4>' +
+        '<p class="text-muted text-[12.5px] leading-relaxed mt-1.5 line-clamp-none">' + item.chunk.texto + '</p>';
+      chunksEl.appendChild(card);
+      (function(fill, w){ setTimeout(function(){ fill.style.width = w + "%"; }, reduced ? 0 : 120 + i * 130); })(card.querySelector(".score-fill"), Math.round(item.score * 100));
+    });
+  }
+
+  function typeAnswer(text, done){
+    answerEl.innerHTML = "";
+    var p = document.createElement("p");
+    p.className = "caret";
+    answerEl.appendChild(p);
+    if (reduced) { p.textContent = text; p.classList.remove("caret"); done(); return; }
+    var i = 0;
+    (function tick(){
+      i += 3 + Math.floor(Math.random() * 3);
+      p.textContent = text.slice(0, i);
+      if (i < text.length) setTimeout(tick, 14);
+      else { p.classList.remove("caret"); done(); }
+    })();
+  }
+
+  async function runPipeline(question){
+    if (running) return;
+    running = true;
+    runStart = performance.now();
+    runBtn.disabled = true;
+    runLabel.textContent = "Executando…";
+    resetRun();
+    answerEl.innerHTML = '<p class="text-muted">Processando — acompanhe as etapas acima e o console ao lado.</p>';
+    document.getElementById("m-latency").textContent = "—";
+    document.getElementById("m-tokens").textContent = "—";
+    if (window.__neuralPulse) window.__neuralPulse(0.7);
+
+    var scored = scoreChunks(question);
+    var top = scored.slice(0, 3);
+
+    /* STEP 1 — ingestão */
+    setStep(0, "active");
+    log('<span class="text-muted">[' + elapsed() + ']</span> → recebendo pergunta (' + question.length + ' caracteres)');
+    await sleep(650);
+    log('<span class="text-muted">[' + elapsed() + ']</span> ✓ normalização + tokenização concluídas', "#4ade9e");
+    setStep(0, "done", question.split(/\s+/).length + " tokens");
+    await sleep(200);
+
+    /* STEP 2 — embedding */
+    setStep(1, "active");
+    log('<span class="text-muted">[' + elapsed() + ']</span> → gerando embedding (titan-embed-v2 · bedrock)');
+    if (window.__animateEmbedding) window.__animateEmbedding(question);
+    if (window.__neuralPulse) window.__neuralPulse(1);
+    await sleep(1050);
+    log('<span class="text-muted">[' + elapsed() + ']</span> ✓ vetor calculado · 1.536 dimensões · norma L2 = 1.000', "#4ade9e");
+    setStep(1, "done", "1.536 dims");
+    await sleep(200);
+
+    /* STEP 3 — busca Qdrant */
+    setStep(2, "active");
+    log('<span class="text-muted">[' + elapsed() + ']</span> → busca HNSW no Qdrant · índice vetorial da base · métrica: cosseno');
+    await sleep(950);
+    var searchMs = 24 + Math.floor(Math.random() * 22);
+    log('<span class="text-muted">[' + elapsed() + ']</span> ✓ busca concluída em ' + searchMs + ' ms · 5 candidatos (top-k)', "#4ade9e");
+    setStep(2, "done", searchMs + " ms");
+    await sleep(200);
+
+    /* STEP 4 — recuperação */
+    setStep(3, "active");
+    log('<span class="text-muted">[' + elapsed() + ']</span> → reranking + montagem do contexto');
+    renderChunks(top);
+    await sleep(900);
+    log('<span class="text-muted">[' + elapsed() + ']</span> ✓ contexto montado · ' + top.length + ' chunks · melhor score ' + Math.round(top[0].score * 100) + '%', "#4ade9e");
+    setStep(3, "done", top.length + " chunks");
+    await sleep(200);
+
+    /* STEP 5 — geração */
+    setStep(4, "active");
+    log('<span class="text-muted">[' + elapsed() + ']</span> → gerando resposta ancorada (claude · bedrock)');
+    if (window.__neuralPulse) window.__neuralPulse(1);
+    var answer = ANSWERS[top[0].chunk.id] || top[0].chunk.texto;
+    await new Promise(function(res){ typeAnswer(answer, res); });
+    var totalTokens = Math.round(question.split(/\s+/).length * 1.35 + top.reduce(function(s, t){ return s + t.chunk.texto.split(/\s+/).length; }, 0) * 1.3 + answer.split(/\s+/).length * 1.35);
+    log('<span class="text-muted">[' + elapsed() + ']</span> ✓ resposta gerada · ' + totalTokens + ' tokens · fontes citadas', "#4ade9e");
+    setStep(4, "done", elapsed());
+    document.getElementById("m-latency").textContent = elapsed();
+    document.getElementById("m-tokens").textContent = totalTokens.toLocaleString("pt-BR");
+
+    sourcesList.innerHTML = top.map(function(item, i){
+      return '<li class="border border-line rounded-full px-3 py-1.5 text-muted">[' + (i + 1) + '] ' + item.chunk.fonte + ' · ' + Math.round(item.score * 100) + '%</li>';
+    }).join("");
+    sourcesWrap.classList.remove("hidden");
+
+    runBtn.disabled = false;
+    runLabel.textContent = "Executar pipeline";
+    running = false;
+  }
+
+  form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var q = input.value.trim();
+    if (!q) {
+      input.focus();
+      input.style.borderColor = "rgba(255,107,157,.7)";
+      setTimeout(function(){ input.style.borderColor = ""; }, 1600);
+      return;
+    }
+    runPipeline(q);
+  });
+  document.querySelectorAll(".chip").forEach(function(chip){
+    chip.addEventListener("click", function(){
+      input.value = chip.textContent.trim();
+      runPipeline(input.value);
+      document.getElementById("steps").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    });
+  });
+
+  /* ============ CODE TABS ============ */
+  var SNIPPETS = [
+    {
+      name: "pipeline.py",
+      raw: [
+        'import json',
+        'import boto3',
+        'from qdrant_client import QdrantClient',
+        'from qdrant_client.models import PointStruct',
+        '',
+        'qdrant = QdrantClient(url="http://localhost:6333")',
+        'bedrock = boto3.client("bedrock-runtime", region_name="us-east-1")',
+        '',
+        'def embed(texto: str) -> list[float]:',
+        '    """Gera o vetor denso do texto via Bedrock."""',
+        '    resp = bedrock.invoke_model(',
+        '        modelId="amazon.titan-embed-text-v2:0",',
+        '        body=json.dumps({"inputText": texto}),',
+        '    )',
+        '    return json.loads(resp["body"].read())["embedding"]',
+        '',
+        'def indexar(chunks: list[str], fonte: str):',
+        '    pontos = [',
+        '        PointStruct(',
+        '            id=i,',
+        '            vector=embed(chunk),',
+        '            payload={"texto": chunk, "fonte": fonte},',
+        '        )',
+        '        for i, chunk in enumerate(chunks)',
+        '    ]',
+        '    qdrant.upsert(collection_name="conhecimento", points=pontos)'
+      ].join("\n")
+    },
+    {
+      name: "chunking.py",
+      raw: [
+        'def chunk_documento(texto: str, tamanho: int = 512, overlap: int = 64) -> list[str]:',
+        '    """Fatia o texto em janelas de tokens com sobreposicao.',
+        '',
+        '    O overlap garante que uma ideia cortada no meio',
+        '    apareca inteira no chunk seguinte.',
+        '    """',
+        '    tokens = texto.split()',
+        '    chunks = []',
+        '    passo = tamanho - overlap',
+        '    for inicio in range(0, len(tokens), passo):',
+        '        janela = tokens[inicio : inicio + tamanho]',
+        '        if len(janela) < 40:  # descarta restos pequenos demais',
+        '            break',
+        '        chunks.append(" ".join(janela))',
+        '    return chunks'
+      ].join("\n")
+    },
+    {
+      name: "api.py",
+      raw: [
+        'from fastapi import FastAPI',
+        'from pydantic import BaseModel',
+        '',
+        'app = FastAPI(title="Neural Lab API")',
+        '',
+        'class Pergunta(BaseModel):',
+        '    texto: str',
+        '    top_k: int = 5',
+        '',
+        '@app.post("/consultar")',
+        'async def consultar(p: Pergunta):',
+        '    vetor = embed(p.texto)',
+        '    hits = qdrant.search(',
+        '        collection_name="conhecimento",',
+        '        query_vector=vetor,',
+        '        limit=p.top_k,',
+        '    )',
+        '    contexto = "\\n\\n".join(h.payload["texto"] for h in hits)',
+        '    resposta = gerar_resposta(p.texto, contexto)',
+        '    return {',
+        '        "resposta": resposta,',
+        '        "fontes": [h.payload["fonte"] for h in hits],',
+        '        "scores": [round(h.score, 3) for h in hits],',
+        '    }'
+      ].join("\n")
+    }
+  ];
+
+  function esc(s){ return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function highlightLine(line){
+    var comment = "";
+    var hashIdx = line.indexOf("#");
+    if (hashIdx >= 0) { comment = line.slice(hashIdx); line = line.slice(0, hashIdx); }
+    var out = esc(line).replace(/("[^"]*"|'[^']*')|\b(import|from|def|return|for|in|if|else|elif|await|async|class|with|as|None|True|False|lambda|raise|not|and|or|break)\b|\b(\d[\d_.]*)\b|([A-Za-z_]\w*)(?=\()/g,
+      function(m, str, kw, num, fn){
+        if (str) return '<span class="tok-s">' + str + '</span>';
+        if (kw) return '<span class="tok-k">' + kw + '</span>';
+        if (num) return '<span class="tok-n">' + num + '</span>';
+        if (fn) return '<span class="tok-f">' + fn + '</span>';
+        return m;
+      });
+    if (comment) out += '<span class="tok-c">' + esc(comment) + '</span>';
+    return out;
+  }
+  function highlight(code){
+    return code.split("\n").map(function(l, i){
+      return '<span class="text-white/25 select-none inline-block w-8 text-right mr-5">' + (i + 1) + '</span>' + (highlightLine(l) || " ");
+    }).join("\n");
+  }
+
+  var codeView = document.getElementById("code-view");
+  var currentTab = 0;
+  function showTab(i){
+    currentTab = i;
+    codeView.innerHTML = highlight(SNIPPETS[i].raw);
+    document.querySelectorAll(".tab-btn").forEach(function(b){
+      b.setAttribute("aria-selected", b.getAttribute("data-tab") === String(i) ? "true" : "false");
+    });
+  }
+  document.querySelectorAll(".tab-btn").forEach(function(b){
+    b.addEventListener("click", function(){ showTab(parseInt(b.getAttribute("data-tab"), 10)); });
+  });
+  showTab(0);
+
+  var copyBtn = document.getElementById("copy-btn");
+  var copyLabel = document.getElementById("copy-label");
+  copyBtn.addEventListener("click", function(){
+    var text = SNIPPETS[currentTab].raw;
+    function ok(){ copyLabel.textContent = "copiado ✓"; setTimeout(function(){ copyLabel.textContent = "copiar"; }, 1800); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, function(){ fallback(); });
+    } else fallback();
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); ok(); } catch(e) { copyLabel.textContent = "erro ao copiar"; }
+      document.body.removeChild(ta);
+    }
+  });
+
+  /* auto-run de boas-vindas */
+  window.addEventListener("load", function(){
+    setTimeout(function(){
+      if (!running && !input.value) {
+        input.value = "Como o RAG reduz alucinações?";
+        runPipeline(input.value);
+      }
+    }, 1400);
+  });
+})();
+</script>
+</body>
+</html>
